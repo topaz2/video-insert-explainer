@@ -5,7 +5,8 @@ usage: python3 build_insert.py <project.json> --preview 0.2,6.7,22.0   # PNGs of
 
 Everything comes from the resolved events JSON (config "events"; see events.example.template.json) and the
 telops manifest (make_telops.py). Coordinates are 1080p screen pixels, except zoom targets, which are rects
-in slide-image pixels. Sequence: blurred freeze frame -> small slide rises in -> expands to full view ->
+in slide-image pixels. Sequence: blurred freeze frame -> small slide rises in (or, with config "entry_from" / events entry.from_rect
+[x, y, w] in 1080p pixels, grows out of that rect: a TV inset in the picture) -> expands to full view ->
 pages / zooms / bounces / markers / blinks / badges -> shrinks back -> slides out -> white flash.
 """
 
@@ -74,6 +75,7 @@ class Insert:
         self.zooms = {int(k): v for k, v in ev.get("zooms", {}).items()}
         self.turn_len, self.zoom_len = ev.get("turn_len", 0.4), ev.get("zoom_len", 0.6)
         self.rise = back_with_overshoot(ev["entry"].get("overshoot", 0.06))
+        self.entry_from = ev["entry"].get("from_rect") or pj.get("entry_from")
         self.n_frames = pj.insert_frames
         self.flash_start = self.n_frames / pj.fps - FLASH_HALF
         self.last_slide = ev["pages"][-1][0]
@@ -184,7 +186,13 @@ class Insert:
         s0, s1 = ev["shrink"]
         x0, x1 = ev["exit"]
         if t < e0:
-            img.alpha_composite(self.small_at(1, sx, lerp(H, sy, self.rise(t / ev["entry"].get("rise_end", 0.5))), sw))
+            r = t / ev["entry"].get("rise_end", 0.5)
+            if self.entry_from:  # grows out of a screen in the picture (a TV inset) instead of rising from below
+                fx, fy, fw = self.entry_from
+                r = ease_out(r)
+                img.alpha_composite(self.small_at(1, lerp(fx, sx, r), lerp(fy, sy, r), lerp(fw, sw, r)))
+            else:
+                img.alpha_composite(self.small_at(1, sx, lerp(H, sy, self.rise(r)), sw))
         elif t < e1:
             r = ease_out((t - e0) / (e1 - e0))
             img.alpha_composite(self.small_at(1, lerp(sx, self.full_x, r), lerp(sy, self.full_y, r), lerp(sw, full_w, r)))

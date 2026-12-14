@@ -1,14 +1,25 @@
 """Shared helpers: project config, frame math, ffmpeg, fonts, colors, easing.
 
 Every script takes the project config (see project.example.json). Relative paths in the config are resolved
-against the config file's directory. Frame math lives only here so the video and audio sides cannot drift:
+against the config file's directory (or its "_root", which derived insert configs carry). Frame math lives only
+here so the video and audio sides cannot drift:
 
-  cut_frame     first source frame shown AFTER the insert (the freeze frame is cut_frame - 1)
+  cut_frame     the freeze frame is cut_frame - 1; the insert starts after it
+  resume_frame  first source frame shown AFTER the insert: cut_frame, or later when "cut.resume" skips source
+                frames (a replaced stretch, such as a news report whose words the insert takes over)
   insert_frames round(insert_len * fps), insert_len from the resolved events JSON
   base_frames   frame count of the work copy (ffprobe)
   spf           audio samples per video frame (sample_rate / fps, must be an integer)
+
+One insert: "cut": {"time": t, "resume": t2 (optional)}. Several: "inserts": [{"id", "cut", "resume", ...}], each
+entry overriding the top-level keys it names (slides, narration, tts, events_template, events, work_dir, qa, ...),
+deep-merged. insert_configs() writes one derived single-insert config per entry to <work>/inserts/<id>.json, and
+every per-insert script (build_narration, resolve_events, make_telops, build_insert, preview, ...) runs on that
+file unchanged. The whole-video scripts (plates, build_audio, assemble, check_output, verify_frames) take the main
+config and walk the inserts in order through Project.inserts.
 """
 
+import copy
 import json
 import math
 import os
@@ -30,18 +41,29 @@ def ff(name="ffmpeg"):
 class Project:
     def __init__(self, path):
         self.path = os.path.abspath(path)
-        self.root = os.path.dirname(self.path)
         with open(self.path, encoding="utf-8") as f:
             self.cfg = json.load(f)
+        self.root = self.cfg.get("_root") or os.path.dirname(self.path)
         self.fps = int(self.cfg.get("fps", 30))
         self.sr = int(self.cfg.get("sample_rate", 48000))
         if self.sr % self.fps:
             raise SystemExit(f"sample_rate {self.sr} is not a multiple of fps {self.fps}")
         self.spf = self.sr // self.fps
         self.source_fps = float(self.cfg["source"].get("measured_fps", self.fps))
-        self.cut_frame = math.ceil(self.cfg["cut"]["time"] * self.fps - 1e-6)
         self._base_frames = None
         self._events = None
+        self._inserts = None
+        if "inserts" in self.cfg:
+            self.cut_frame = self.resume_frame = None  # per insert: see .inserts
+        else:
+            self.cut_frame = self.frame_at(self.cfg["cut"]["time"])
+            self.resume_frame = self.frame_at(self.cfg["cut"].get("resume", self.cfg["cut"]["time"]))
+            if self.resume_frame < self.cut_frame:
+                raise SystemExit("cut.resume is before cut.time")
+
+    def frame_at(self, t):
+        """First frame at or after time t (a cut at t keeps every frame that starts before t)."""
+        return math.ceil(t * self.fps - 1e-6)
 
     def p(self, rel):
         """Config-relative path -> absolute path."""
@@ -79,12 +101,79 @@ class Project:
     def insert_frames(self):
         return round(self.events["insert_len"] * self.fps)
 
+    def insert_configs(self):
+        """Write one derived single-insert config per "inserts" entry; return their paths in insert order."""
+        if "inserts" not in self.cfg:
+            return [self.path]
+        out_dir = self.p(os.path.join(self.get("work_dir", "work"), "inserts"))
+        os.makedirs(out_dir, exist_ok=True)
+        paths, prev_resume = [], -1.0
+        for ins in self.cfg["inserts"]:
+            if ins["cut"] < prev_resume:
+                raise SystemExit(f'insert {ins["id"]}: cut {ins["cut"]} is before the previous resume {prev_resume}')
+            prev_resume = ins.get("resume", ins["cut"])
+            cfg = deep_merge({k: v for k, v in self.cfg.items() if k not in ("inserts", "checks", "plates")},
+                             {k: v for k, v in ins.items() if k not in ("id", "cut", "resume")})
+            cfg["cut"] = {"time": ins["cut"], "resume": prev_resume}
+            if "work_dir" not in ins:  # freeze frame, telops and renders of each insert need their own folder
+                cfg["work_dir"] = os.path.join(self.get("work_dir", "work"), ins["id"])
+            cfg["insert_id"] = ins["id"]
+            cfg["_root"] = self.root
+            path = os.path.join(out_dir, f'{ins["id"]}.json')
+            text = json.dumps(cfg, ensure_ascii=False, indent=1)
+            if not os.path.exists(path) or open(path, encoding="utf-8").read() != text:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            paths.append(path)
+        return paths
+
+    @property
+    def inserts(self):
+        """[Project] of every insert in order (just [self] for a single-insert config)."""
+        if self._inserts is None:
+            self._inserts = [self] if "inserts" not in self.cfg else [Project(p) for p in self.insert_configs()]
+            for ins in self._inserts:
+                ins._base_frames = ins._base_frames or self._base_frames
+        return self._inserts
+
+    @property
+    def out_frames(self):
+        """Frame count of the final video: the source minus every skipped stretch, plus every insert."""
+        return self.base_frames + sum(i.insert_frames - (i.resume_frame - i.cut_frame) for i in self.inserts)
+
+    def insert_start(self, n=1):
+        """Output frame where insert n (1-based) starts."""
+        out = 0
+        prev = 0
+        for k, ins in enumerate(self.inserts, start=1):
+            out += ins.cut_frame - prev
+            if k == n:
+                return out
+            out += ins.insert_frames
+            prev = ins.resume_frame
+        raise SystemExit(f"no insert {n}")
+
     def out_frame(self, axis, t):
-        """Output frame number for a time on the source axis ('o') or the insert axis ('T')."""
-        if axis == "T":
-            return self.cut_frame + round(t * self.fps)
+        """Output frame for a time on the source axis ('o') or on insert n's axis ('T' = 'T1', 'T2', ...)."""
+        if axis.startswith("T"):
+            return self.insert_start(int(axis[1:] or 1)) + round(t * self.fps)
         k = round(t * self.fps)
-        return k if k < self.cut_frame else k + self.insert_frames
+        shift = 0
+        for ins in self.inserts:
+            if k < ins.cut_frame:
+                break
+            if k < ins.resume_frame:
+                raise SystemExit(f"source time {t} falls in the stretch skipped by an insert "
+                                 f"({ins.cut_frame / self.fps:.3f}-{ins.resume_frame / self.fps:.3f})")
+            shift += ins.insert_frames - (ins.resume_frame - ins.cut_frame)
+        return k + shift
+
+
+def deep_merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else copy.deepcopy(v)
+    return out
 
 
 FLASH_HALF = 0.08  # white flash: rises over the last 0.08 s of the insert, falls over the first 0.08 s after it
@@ -144,3 +233,10 @@ def lerp(a, b, r):
 
 def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
+
+
+if __name__ == "__main__":
+    import sys
+    # python3 common.py <project.json>: write the derived per-insert configs and print their paths
+    for path in Project(sys.argv[1]).insert_configs():
+        print(path)

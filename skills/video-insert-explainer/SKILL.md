@@ -98,10 +98,12 @@ Start the slow parts the moment the request is understood and write while they r
 2. **Work copy ready**: cut point and word search (steps 2-3, another video only; whisper over the source runs
    before any TTS).
 3. **Gate passed and voice cloning chosen**: cut the references, then `build_narration.py --engine clone`
-   (GPU). Beside it on the CPU: `plates.py` + `check_plates.py`, interjection cuts, `make_sfx.py`, and demucs
-   with `-d cpu` for a line replacement.
-4. **After generation, never during it**: `score.py`, then the listening page for the user.
-5. `preview.py`, then `build_all.py` (stage graph; `--narrate` folds step 3's TTS in when no picks are pending).
+   plus two more seeds per sentence and the replacement candidates (`clone_say.py --jobs`, GPU). Beside it on the
+   CPU: `plates.py` + `check_plates.py`, interjection cuts, `make_sfx.py`, and demucs with `-d cpu` for a line
+   replacement.
+4. **After generation, never during it**: `score.py`, then `pick_takes.py` (step 6) and the replacement checks
+   (step 7). Nothing waits for the user's ears; the user listens to the finished mp4.
+5. `preview.py`, then `build_all.py` (stage graph: zoom check before the insert render, auto narration gain).
 
 Measured on one Apple-silicon machine (12 cores, 48 GB), empty caches, default video:
 
@@ -155,21 +157,29 @@ Measured on one Apple-silicon machine (12 cores, 48 GB), empty caches, default v
    twice, 20-30 s apart - workers take the next unclaimed job. Measured on one Apple-silicon machine: 7.9
    takes/min with 1 worker, 11.0 with 2, 10.5 with 4; each model load peaks at ~4.2 GB. Never run whisper
    (score.py, ASR) while TTS is generating - both slow down.
-6. **Pitch-accent repair.** Generate several seeds and spelling variants per sentence, `score.py` them
-   (whisper reading + pyopenjtalk accent per phrase + flow), then `listen_page.py` for the user to pick;
-   picks go into `narration.take`. What fixed misreads and wrong accents:
+6. **Pick takes.** Generate three seeds per sentence (the build_narration take and two more), `score.py` them
+   (whisper reading + pyopenjtalk accent per phrase + flow), then `$VIE_TTS_PY pick_takes.py <project>
+   <scores.json> --texts <texts.json> --key-word <spellings> --shape <dictionary pattern>`: per sentence it drops takes whose reading
+   misses the script (more than 1 kana wrong, asr floor 0.95) and, where the key word is in the sentence, takes
+   without it or whose cut-out key word is not said as one accent phrase (the shape check below); it writes the best of the rest into
+   `narration.take`; rebuild the narration from the picks. Put whisper's other spellings (OK, digits) in fix.json
+   first. A sentence with no passing take stops it (exit 1): generate more seeds or a respelling for that
+   sentence and score again, never lower the threshold. What fixed misreads and wrong accents:
    - katakana with long-vowel marks for the problem word or name (the reading spelled as it should sound;
      `examples/sentences.json` spells the feature-update word this way);
    - kana for words the model misreads, but keep kanji where kana makes it read a homophone instead
      (the feature-update word in hiragana was heard as the homophone meaning "yesterday");
    - for a key word that must be said alone, say it inside a short sentence and cut it out
      (`word_tools.py extract`); measure its shape with `word_tools.py shape --pattern`.
-   **The user's ears decide** - scores only order the candidates.
 7. **Spoken replacements.** Word: `fit_word.py` (trim, at most 1.1x speed-up, a shout tolerated 1.25x; level
    matched to the source word) → `audio.replacements` type `word`. If it still does not fit, or the line is
    shouted, regenerate the whole line over the accompaniment: demucs on an excerpt, then `line_replace.py`
    → type `line`. Edges are 20-30 ms cross-fades, never hard mutes (a full-silence gap clicks).
-   Whisper the replaced stretch in context; then ask the user to listen.
+   Accept a replacement without asking when both hold: whisper of the replaced stretch in context reads the
+   intended word (any listed spelling, the homophone included, punctuation ignored), AND `word_tools.py shape --isolated
+   --one-phrase --pattern <dictionary pattern>` on the fitted clip is ok - a homophone has the same kana, so only the
+   pitch tells it apart: the compound is one accent phrase, the homophone dips and rises again (昨日|追加). Otherwise try the
+   next candidate (more seeds, or the whole line) and list the stretch for QA.
 8. **Caption plates.** `plates.py` from config `plates`: opaque plates (feather outward only, so nothing shows
    through), colors / weight / size measured from the frames, the whole line redrawn when the new word is
    longer, `stages` with per-frame interpolation for text that zooms with the picture. Plates are applied on
@@ -187,11 +197,13 @@ Measured on one Apple-silicon machine (12 cores, 48 GB), empty caches, default v
     trips on head noise), heading fades 0.2 s, interjection captions sit above the face inset.
     `preview.py` gives a browser sketch of timing and wording before the long render.
 11. **Audio and loudness.** The source goes silent during the insert (the sudden quiet plus chime is part of
-    the joke). Measure the source dialogue near the cut and the narration with `loudness.py measure`; set
-    `audio.narration_gain_db` so they match; sound effects ~6 LU under the narration (`make_sfx.py` makes them).
+    the joke). `audio.narration_gain_db` defaults to `"auto"`: `build_audio.py` measures the source dialogue
+    window (`qa.dialogue`) and `narration_full.wav` and sets the gain to their difference (printed in the mix log);
+    a number overrides it. Sound effects ~6 LU under the narration (`make_sfx.py` makes them).
     Master with two-pass linear loudnorm; if it falls back to dynamic, fix the mix gains instead of accepting it.
 12. **Render.** `build_all.py project.json out/final.mp4` runs the stages as a dependency graph: plates
-    alongside everything before assemble; telops → insert render alongside soundtrack → two-pass loudnorm;
+    alongside everything before assemble; telops → `zoom_check.py` (fails in seconds when a zoom puts slide content
+    under a subtitle, with a shifted rect to use) → insert render alongside soundtrack → two-pass loudnorm;
     then assemble (the full re-encode, ~2/3 of the render time; x264 crf 18 `medium`, `--preset slow` for a
     slightly smaller file at ~1.4x the encode time); then
     `check_output.py` and `verify_frames.py` together. `--narrate` adds the TTS stage in front (plates run
@@ -203,19 +215,20 @@ Measured on one Apple-silicon machine (12 cores, 48 GB), empty caches, default v
     must be the source picture, with no blurred background left over (the flash fades out on the source side).
     A detected black or frozen stretch is a defect only if the source has none at the same place.
     QA re-transcribes the insert and the
-    replaced lines, compares subtitles with the script character by character, and lists what needs ears.
+    replaced lines, compares subtitles with the script character by character, and lists the stretches that need
+    ears (QA is an agent and cannot listen); the user hears them in the finished mp4.
 
-## Review gates and the human ear
+## Review gates
 
 | Gate | Who | What |
 |---|---|---|
 | Script + edit list | QA | collisions, missing breaks, facts vs slides, cut point evidence |
-| Voice choice | user (ears) | clone likeness, candidate picks on the listening page |
-| Replaced words | user (ears) | the new word is heard as intended, in context; seams |
-| Final | QA, then user | frame sheets, sync, loudness; then naturalness, pauses, chime onset |
+| Takes and replacements | scripts | `pick_takes.py` (no misread, key-word shape), step 7's whisper + shape acceptance |
+| Final | QA, then user | QA: frame sheets, sync, loudness, and a list of the stretches that need ears; the user hears those in the finished mp4 |
 
 Team shape that worked: planner (scene, script, edit list), editor (download, voice, render), QA (reviews and
-final check). The lead routes; only the user can judge how the voice sounds.
+final check). The lead routes. The run goes to a finished mp4 without stopping for the user's ears; how the
+voice sounds is judged on that mp4.
 
 ## Scripts
 
@@ -226,18 +239,19 @@ final check). The lead routes; only the user can judge how the voice sounds.
 | `find_cut.py` | contact sheet, caption-band stack, RMS table |
 | `find_text.py`, `ocr_frames.swift` | on-screen word search (macOS Vision OCR) |
 | `build_narration.py`, `clone_say.py` | clips → `timeline.json` (with voice onsets) → `narration_full.wav` |
-| `score.py`, `word_tools.py`, `listen_page.py` | accent scoring, key-word shape / extraction, take picker page |
+| `score.py`, `word_tools.py`, `pick_takes.py` | accent scoring, key-word shape / extraction, take picking into the config |
 | `fit_word.py`, `line_replace.py` | spoken word / whole-line replacements |
 | `plates.py`, `filter_template.py`, `check_plates.py` | caption cover plates and their checks |
-| `resolve_events.py`, `make_telops.py`, `build_insert.py`, `preview.py` | insert schedule, captions, render, browser sketch |
-| `build_audio.py`, `loudness.py`, `make_sfx.py` | soundtrack, loudness, sound effects |
+| `resolve_events.py`, `make_telops.py`, `zoom_check.py`, `build_insert.py`, `preview.py` | insert schedule, captions, zoom vs subtitle check, render, browser sketch |
+| `build_audio.py`, `loudness.py`, `make_sfx.py` | soundtrack (auto narration gain), loudness, sound effects |
 | `assemble.py`, `build_all.py`, `check_output.py`, `verify_frames.py` | final assembly, one-command build, QA |
 
 ## Done means
 
 The mp4 plays end to end; `check_output.py` exits 0; every plate and replacement passed its frame strip;
-the subtitles equal the script; QA's final report is clean; the user has listened to the voice and replaced
-words; the asset/rights table is written. Report the output path, length and what was left to taste.
+the subtitles equal the script; QA's final report is clean; the picked takes and why are in the edit list; the
+asset/rights table is written. Report the output path, length, loudness and what was left to taste; the user's
+listening happens on that mp4.
 
 ## Credit
 

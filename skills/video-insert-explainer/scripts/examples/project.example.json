@@ -29,7 +29,7 @@
     {"t0": 14.000, "t1": 14.500, "left": 900, "top": 400, "size": 24, "rect": [896, 394, 1150, 428], "c0": "#202020", "c1": "#1C1C1C", "blur": 0.6},
     {"t0": 14.700, "t1": 16.000, "left": 880, "top": 370, "size": 16, "rect": [876, 366, 1046, 390], "c0": "#222222", "c1": "#1E1E1E", "blur": 0.4}]}
  ],
- "audio": {"narration_gain_db": 0.0, "extra_db": 0.0, "fade_at_cut": 0.05,
+ "audio": {"narration_gain_db": "auto", "extra_db": 0.0, "fade_at_cut": 0.05,
   "replacements": [
    {"type": "word", "file": "work/replace/word_fit.wav", "end": 4.60, "xfade": 0.02},
    {"type": "line", "file": "work/replace/line.wav", "start": 7.00, "xfade": 0.03}]},

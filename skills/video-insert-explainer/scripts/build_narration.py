@@ -7,7 +7,7 @@ Config "narration":
               reads; katakana / kana spellings that fix the accent go here, the subtitles stay separate)
   clips_dir, timeline, full     output paths
   start (2.6), gap (0.10), page_breath (0.8), page_breath_overrides {"<page>": seconds}, end_pad (0.5)
-  take        optional {"<id>": "<wav>"} to use a chosen candidate (listening page) instead of synthesizing
+  take        optional {"<id>": "<wav>"} to use a chosen candidate (pick_takes.py writes it) instead of synthesizing
 Engine "clone" runs scripts/clone_say.py with tts.python (needs rights.voice_clone_authorized) in --workers
 processes (default tts.workers, 2) started tts.stagger seconds apart (default 25; each model load peaks at ~4.2 GB);
 they share the job list, each taking the next unclaimed sentence. A later worker starts only while at least

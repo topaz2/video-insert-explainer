@@ -5,7 +5,7 @@ usage: python3 loudness.py measure <file> [--start S --dur D]
 
 normalize exits 4 when loudnorm falls back to dynamic mode (it then pumps the level, which audibly
 changes the source dialogue). Linear mode needs input LRA <= --LRA and input TP + (I - input I) <= --TP:
-bring the mix close to the target with the mix gains first (audio.narration_gain_db / extra_db), so loudnorm
+bring the mix close to the target with the mix gains first (audio.narration_gain_db, "auto" by default / extra_db), so loudnorm
 only trims.
 """
 

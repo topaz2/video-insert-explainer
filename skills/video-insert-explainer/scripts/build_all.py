@@ -9,9 +9,10 @@ Stages (<- the stages each one waits for):
   plates    plates.py                                                    (config only: runs alongside the TTS)
   resolve   resolve_events.py: events.template + timeline -> events      <- narrate
   telops    make_telops.py                                               <- resolve
+  zoomcheck zoom_check.py: no zoom pushes slide content under a subtitle  <- telops (fails before the long render)
   mix       build_audio.py: full soundtrack                              <- resolve
   master    loudness.py normalize, two-pass (config "master": I, TP, LRA) <- mix
-  insert    build_insert.py --render                                     <- telops
+  insert    build_insert.py --render                                     <- zoomcheck
             (--skip-insert reuses <work>/insert.mp4 when it exists)
   assemble  assemble.py -> out.mp4 (never overwrites)                    <- plates, insert, master
   check     check_output.py (frames, sync, loudness, black/freeze)       <- assemble
@@ -55,13 +56,14 @@ def stages_for(pj, cfg, out, a):
         ("resolve", ["narrate"] if a.narrate else [],
          [py, s("resolve_events.py"), pj.p(pj.get("events_template")), pj.p(pj.get("narration.timeline")), pj.p(pj.get("events"))]),
         ("telops", ["resolve"], [py, s("make_telops.py"), cfg]),
+        ("zoomcheck", ["telops"], [py, s("zoom_check.py"), cfg]),
         ("mix", ["resolve"], [py, s("build_audio.py"), cfg, mix]),
         ("master", ["mix"], [py, s("loudness.py"), "normalize", mix, final, "--I", str(m.get("I", -14)),
                              "--TP", str(m.get("TP", -1)), "--LRA", str(m.get("LRA", 11)), "--sr", str(pj.sr)]),
     ]
     reuse = a.skip_insert and os.path.exists(insert)
     if not reuse:  # rendered under another name: a stopped render must not be reused by --skip-insert
-        st.append(("insert", ["telops"], [py, s("build_insert.py"), cfg, "--render", part(insert)], (part(insert), insert)))
+        st.append(("insert", ["zoomcheck"], [py, s("build_insert.py"), cfg, "--render", part(insert)], (part(insert), insert)))
     st += [
         ("assemble", ["plates", "master"] + ([] if reuse else ["insert"]), [py, s("assemble.py"), cfg, insert, final, part(out), *(["--preset", a.preset] if a.preset else [])],
          (part(out), out)),

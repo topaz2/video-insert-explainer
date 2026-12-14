@@ -1,4 +1,4 @@
-"""Before the long render: no zoom may push slide content under a subtitle shown while it holds.
+"""Before the long render: no subtitle may cover slide content, on a full page or in a zoom.
 
 usage: python3 zoom_check.py <project.json> [--rect SLIDE:x,y,w,h ...]   (--rect overrides a zoom target, for trying one)
 
@@ -7,9 +7,12 @@ whose time overlaps the hold (t0 .. next zoom entry + zoom_len), maps that subti
 its telop PNG from make_telops.py, plus MARGIN px) back into slide pixels, and counts ink there: pixels farther than
 INK_DIST (RGB distance) from the strip's most common colour. Ink above INK_FRAC of the strip fails the check, with the
 slide, the rect and the nearest shifted rect (same size, moved down so the content rises) that leaves the strip clean.
+Full pages: the same count for every subtitle shown while a page ("pages") is on screen and not zoomed, with the
+slide's full-screen view as the rect; a failure there has no shifted rect to offer - zoom that page, or lay the slide
+out with a free band at the bottom.
 Not covered: interjection captions, the face inset and the heading; the frames of the 0.6 s zoom-in and zoom-out;
 and whether a suggested rect still frames what the zoom was meant to show (check that by eye).
-Exit 0 when every zoom is clean, 1 otherwise. Needs work/events.json and work/telops/manifest.json (run it after
+Exit 0 when every page and zoom is clean, 1 otherwise. Needs work/events.json and work/telops/manifest.json (run it after
 resolve_events.py and make_telops.py; build_all.py runs it as the "zoomcheck" stage before the insert render).
 """
 
@@ -85,6 +88,22 @@ def main():
                       f"({worst[0]:.1%} ink under its box); try {fix}")
             else:
                 print(f"OK   slide {sl} zoom {target} at {t0:.2f}s ({len(hits)} subtitles, ink {worst[0]:.2%})")
+    holds = {sl: [(t0, entries[i + 1][0] + zoom_len if i + 1 < len(entries) else float("inf"))
+                  for i, (t0, target) in enumerate(entries) if target is not None] for sl, entries in zooms.items()}
+    for sl, p0, p1 in ev["pages"]:
+        slide = np.asarray(Image.open(pj.p(pj.get("slides")[sl - 1])).convert("RGB"))
+        sh_, sw_ = slide.shape[:2]
+        k = min(W / sw_, H / sh_)
+        full = ((sw_ - W / k) / 2, (sh_ - H / k) / 2, W / k, H / k)
+        hits = [(sid, box) for s, e, box, sid in subs if s < p1 and e > p0
+                and not any(h0 <= max(s, p0) and min(e, p1) <= h1 for h0, h1 in holds.get(sl, []))]
+        worst = max(((ink_fraction(slide, full, box), sid) for sid, box in hits), default=(0.0, None))
+        if worst[0] > INK_FRAC:
+            bad += 1
+            print(f"FAIL slide {sl} full page {p0:.2f}-{p1:.2f}s: subtitle {worst[1]} covers slide content "
+                  f"({worst[0]:.1%} ink under its box); zoom this page or leave a free band at the bottom of the slide")
+        else:
+            print(f"OK   slide {sl} full page {p0:.2f}-{p1:.2f}s ({len(hits)} subtitles, ink {worst[0]:.2%})")
     sys.exit(1 if bad else 0)
 
 

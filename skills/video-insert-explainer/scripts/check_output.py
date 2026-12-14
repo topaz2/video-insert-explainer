@@ -12,7 +12,8 @@ usage: python3 check_output.py <project.json> <final.mp4> [--sync 30,200,400] [-
 - blackdetect / freezedetect stretches are printed with their output times; compare them with the source
   before calling one a defect (the source may contain them too, and a held slide is frozen by design).
 Pick sync times inside speech or other non-periodic sound: a steady tone correlates at many lags and
-reports a false offset. Exits 1 if the frame count or any sync lag (> 1 frame) is off, or a piece between inserts has no sync time.
+reports a false offset. Exits 1 if the frame count or any sync lag (> 1 frame) is off, or, with several inserts, a piece between them
+(2 s or longer) has no sync time.
 """
 
 import argparse
@@ -57,6 +58,10 @@ def main():
     times = [float(tok) for tok in filter(None, a.sync.split(","))]
     edges = [0] + [x for i in pj.inserts for x in (i.cut_frame, i.resume_frame)] + [pj.base_frames]
     for k in range(0, len(edges), 2):
+        if edges[k + 1] - edges[k] < round(2.0 * pj.fps):
+            print(f"WARNING source piece {edges[k] / pj.fps:.2f}-{edges[k + 1] / pj.fps:.2f}s is shorter than the "
+                  "2 s sync window: not checked")
+            continue
         if not any(edges[k] <= round(t * pj.fps) and round((t + 2.0) * pj.fps) <= edges[k + 1] for t in times):
             multi = len(pj.inserts) > 1  # a later insert's length error shows only in the pieces after it
             bad += multi

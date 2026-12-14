@@ -124,7 +124,7 @@ class Project:
         for cfg in cfgs:
             nar = cfg.get("narration", {})
             for key, rel in (("id", cfg["insert_id"]), ("work_dir", cfg["work_dir"]), ("events", cfg.get("events")),
-                             ("narration.clips_dir", nar.get("clips_dir", "work/narration/clips")),  # build_narration's default
+                             ("narration.clips_dir", nar.get("clips_dir", DEFAULT_CLIPS_DIR)),
                              *((f"narration.{k}", nar.get(k)) for k in ("timeline", "full"))):
                 if rel is None:
                     continue
@@ -192,6 +192,7 @@ def deep_merge(base, over):
     return out
 
 
+DEFAULT_CLIPS_DIR = "work/narration/clips"
 FLASH_HALF = 0.08  # white flash: rises over the last 0.08 s of the insert, falls over the first 0.08 s after it
 
 _fonts = {}

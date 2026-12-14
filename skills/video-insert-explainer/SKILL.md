@@ -57,7 +57,9 @@ comes back with the white flash where it ends. Split the notes by slide count in
 (for 10 slides: 1-3, 4-7, 8-10); each insert has its own slides, sentences, subtitles, events template and voice
 reference (the preset's `reference` entries give the excerpt, parts and transcript of each anchor). The ins3
 closing line should name what the grandmother's next line あれ refers to (the accident), or the source's 嘘でした
-reads as being about the release notes. Rights gate: one confirmation covering all three voices.
+reads as being about the release notes. Slides made full-bleed (content down to the bottom edge) put the
+subtitles over their text: lay each one out at about 80 % at the top on its own background colour, so a band of
+about 200 px stays free (`zoom_check.py` fails such a page). Rights gate: one confirmation covering all three voices.
 
 ## Several inserts
 
@@ -236,7 +238,7 @@ Measured on one Apple-silicon machine (12 cores, 48 GB), empty caches, default v
     a number overrides it. Sound effects ~6 LU under the narration (`make_sfx.py` makes them).
     Master with two-pass linear loudnorm; if it falls back to dynamic, fix the mix gains instead of accepting it.
 12. **Render.** `build_all.py project.json out/final.mp4` runs the stages as a dependency graph: plates
-    alongside everything before assemble; telops → `zoom_check.py` (fails in seconds when a zoom puts slide content
+    alongside everything before assemble; telops → `zoom_check.py` (fails in seconds when a subtitle covers slide content on a full page, or a zoom puts slide content
     under a subtitle, with a shifted rect to use) → insert render alongside soundtrack → two-pass loudnorm;
     then assemble (the full re-encode, ~2/3 of the render time; x264 crf 18 `medium`, `--preset slow` for a
     slightly smaller file at ~1.4x the encode time); then
@@ -276,7 +278,7 @@ voice sounds is judged on that mp4.
 | `score.py`, `word_tools.py`, `pick_takes.py` | accent scoring, key-word shape / extraction, take picking into the config |
 | `fit_word.py`, `line_replace.py` | spoken word / whole-line replacements |
 | `plates.py`, `filter_template.py`, `check_plates.py` | caption cover plates and their checks |
-| `resolve_events.py`, `make_telops.py`, `zoom_check.py`, `build_insert.py`, `preview.py` | insert schedule, captions, zoom vs subtitle check, render, browser sketch |
+| `resolve_events.py`, `make_telops.py`, `zoom_check.py`, `build_insert.py`, `preview.py` | insert schedule, captions, subtitle vs slide content check (full pages and zooms), render, browser sketch |
 | `build_audio.py`, `loudness.py`, `make_sfx.py` | soundtrack (auto narration gain), loudness, sound effects |
 | `assemble.py`, `build_all.py`, `check_output.py`, `verify_frames.py` | final assembly, one-command build, QA |
 

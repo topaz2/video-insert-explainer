@@ -17,6 +17,10 @@ Stages (<- the stages each one waits for):
   assemble  assemble.py -> out.mp4 (never overwrites)                    <- plates, insert, master
   check     check_output.py (frames, sync, loudness, black/freeze)       <- assemble
   verify    verify_frames.py sheets from config "checks"                 <- assemble
+With several inserts ("inserts" in the config) narrate, resolve, telops, zoomcheck and insert run once per insert
+on its derived config (<work>/inserts/<id>.json), named <stage>-<id> with logs to match; the narrations run one
+after another (they share the GPU), everything else per insert runs side by side; mix waits for every resolve and
+assemble for every insert render. --skip-insert then reuses each <work of the insert>/insert.mp4 that exists.
 So the insert render overlaps the soundtrack and loudnorm, and the two QA stages run together. Nothing here
 shares the GPU with the TTS; run score.py (whisper) only after the narration is generated.
 Measured (8.8 min source, 31 s insert): old script (x264 slow) 213 s; graph 196 s with slow, 149 s with medium.
@@ -43,29 +47,41 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def stages_for(pj, cfg, out, a):
     py, work = sys.executable, pj.p(pj.get("work_dir", "work"))
     s = lambda name: os.path.join(HERE, name)  # noqa: E731
-    mix, final, insert = (os.path.join(work, n) for n in ("audio_mix.wav", "audio_final.wav", "insert.mp4"))
+    mix, final = (os.path.join(work, n) for n in ("audio_mix.wav", "audio_final.wav"))
     m = pj.get("master", {})
     sync = ",".join(str(t) for t in pj.get("qa.sync_times", []))
     dlg = pj.get("qa.dialogue")
-    st = []
-    if a.narrate:
-        st.append(("narrate", [], [py, s("build_narration.py"), cfg, "--engine", "clone",
-                                   *(["--workers", str(a.tts_workers)] if a.tts_workers else [])]))
+    multi = "inserts" in pj.cfg
+    st, resolves, renders, inserts, prev_narrate = [], [], [], [], None
+    for ins in pj.inserts:
+        icfg = ins.path
+        tag = (lambda name: f"{name}-{ins.get('insert_id')}") if multi else (lambda name: name)  # noqa: E731
+        insert = os.path.join(ins.p(ins.get("work_dir", "work")), "insert.mp4")
+        if a.narrate:  # one after another: each narration loads the TTS model on the GPU
+            st.append((tag("narrate"), [prev_narrate] if prev_narrate else [],
+                       [py, s("build_narration.py"), icfg, "--engine", "clone",
+                        *(["--workers", str(a.tts_workers)] if a.tts_workers else [])]))
+            prev_narrate = tag("narrate")
+        st += [
+            (tag("resolve"), [tag("narrate")] if a.narrate else [],
+             [py, s("resolve_events.py"), ins.p(ins.get("events_template")), ins.p(ins.get("narration.timeline")),
+              ins.p(ins.get("events"))]),
+            (tag("telops"), [tag("resolve")], [py, s("make_telops.py"), icfg]),
+            (tag("zoomcheck"), [tag("telops")], [py, s("zoom_check.py"), icfg]),
+        ]
+        resolves.append(tag("resolve"))
+        if not (a.skip_insert and os.path.exists(insert)):  # rendered under another name: never reuse a stopped one
+            st.append((tag("insert"), [tag("zoomcheck")], [py, s("build_insert.py"), icfg, "--render", part(insert)],
+                       (part(insert), insert)))
+            renders.append(tag("insert"))
+        inserts.append(insert)
     st += [
         ("plates", [], [py, s("plates.py"), cfg]),
-        ("resolve", ["narrate"] if a.narrate else [],
-         [py, s("resolve_events.py"), pj.p(pj.get("events_template")), pj.p(pj.get("narration.timeline")), pj.p(pj.get("events"))]),
-        ("telops", ["resolve"], [py, s("make_telops.py"), cfg]),
-        ("zoomcheck", ["telops"], [py, s("zoom_check.py"), cfg]),
-        ("mix", ["resolve"], [py, s("build_audio.py"), cfg, mix]),
+        ("mix", resolves, [py, s("build_audio.py"), cfg, mix]),
         ("master", ["mix"], [py, s("loudness.py"), "normalize", mix, final, "--I", str(m.get("I", -14)),
                              "--TP", str(m.get("TP", -1)), "--LRA", str(m.get("LRA", 11)), "--sr", str(pj.sr)]),
-    ]
-    reuse = a.skip_insert and os.path.exists(insert)
-    if not reuse:  # rendered under another name: a stopped render must not be reused by --skip-insert
-        st.append(("insert", ["zoomcheck"], [py, s("build_insert.py"), cfg, "--render", part(insert)], (part(insert), insert)))
-    st += [
-        ("assemble", ["plates", "master"] + ([] if reuse else ["insert"]), [py, s("assemble.py"), cfg, insert, final, part(out), *(["--preset", a.preset] if a.preset else [])],
+        ("assemble", ["plates", "master"] + renders,
+         [py, s("assemble.py"), cfg, ",".join(inserts), final, part(out), *(["--preset", a.preset] if a.preset else [])],
          (part(out), out)),
         ("check", ["assemble"], [py, s("check_output.py"), cfg, out, *(["--sync", sync] if sync else []),
                                  *(["--dialogue", f"{dlg[0]},{dlg[1]}"] if dlg else [])]),

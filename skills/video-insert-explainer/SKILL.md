@@ -1,6 +1,6 @@
 ---
 name: video-insert-explainer
-description: "One-shot pipeline that pauses an existing video at a chosen moment, inserts a narrated slide explainer (zooms, markers, page turns, subtitles) and returns to the video, optionally with an analogy gag: an object in the video is reframed as the thing being announced and its word is replaced everywhere in the source (burned-in captions covered with Pillow plates, the spoken word re-voiced with a voice clone of the on-screen character). Covers download, cut-point search, script, voice clone (Qwen3-TTS), pitch-accent repair, events-driven rendering, loudness, QA. Triggers: insert slides into a video with narration, explain an announcement inside a video, narrate in a character's voice, replace a word in a video's captions and speech, 「動画の途中にスライドを挟んで解説」「回覧板みたいに見立てて」「〇〇に見立てて」「キャラの声でナレーション」「動画の字幕とセリフの言葉を差し替えて」. Not for finishing a pptx deck (themed-deck-finishing) or E2E verification videos (playwright-verification-video)."
+description: "One-shot pipeline that pauses an existing video at a chosen moment, inserts a narrated slide explainer (zooms, markers, page turns, subtitles) and returns to the video, optionally with an analogy gag: an object in the video is reframed as the thing being announced and its word is replaced everywhere in the source (burned-in captions covered with Pillow plates, the spoken word re-voiced with a voice clone of the on-screen character). Covers download, cut-point search, script, voice clone (Qwen3-TTS), pitch-accent repair, events-driven rendering, loudness, QA. Triggers: insert slides into a video with narration, explain an announcement inside a video, narrate in a character's voice, replace a word in a video's captions and speech, take over news reports in a video with release notes (themes 回覧板編 / 戦闘機編), 「回覧板編」「戦闘機編」「報道内容をリリースノートと差し替えて」「動画の途中にスライドを挟んで解説」「回覧板みたいに見立てて」「〇〇に見立てて」「キャラの声でナレーション」「動画の字幕とセリフの言葉を差し替えて」. Not for finishing a pptx deck (themed-deck-finishing) or E2E verification videos (playwright-verification-video)."
 ---
 
 # Video Insert Explainer
@@ -39,6 +39,39 @@ default video; each script's docstring is its contract).
 | Analogy / word mapping | circular → feature update (object in the video → thing announced); empty = no gag |
 | Narrator | which on-screen character speaks; their clean lines become the clone reference |
 | Output | default 1920x1080, 30 fps, H.264 crf 18, AAC 48 kHz, -14 LUFS / -1 dBTP, local mp4 |
+
+## Themes (ready presets)
+
+Two presets carry every measurement of their video; offer them by name when the user names no video, and ask
+which one when the request fits both:
+
+| Theme | Preset | Video | Shape |
+|---|---|---|---|
+| 回覧板編 (circular) | `scripts/examples/default-video.json` | https://www.youtube.com/watch?v=fxS4P6IhKxs | one insert after the circular is handed over; the analogy gag replaces 回覧板 with the announced word in captions and speech (see "Default video") |
+| 戦闘機編 (fighter jet) | `scripts/examples/fighter-jet.json` | https://www.youtube.com/watch?v=_D04Ypaxmgw | three inserts that take over three news reports: the release notes split into three parts, each read by that report's anchor (field reporter, studio anchor, the grandmother as anchor) |
+
+戦闘機編: at each report the anchor's first words (速報です / 緊急速報です / では速報から) stay, the picture
+freezes, the slides grow out of the news screen in the picture (`entry_from`, the TV inset's rect) and the same
+anchor's cloned voice reads one third of the notes; the report itself is skipped (`cut` -> `resume`) and the video
+comes back with the white flash where it ends. Split the notes by slide count into three parts in reading order
+(for 10 slides: 1-3, 4-7, 8-10); each insert has its own slides, sentences, subtitles, events template and voice
+reference (the preset's `reference` entries give the excerpt, parts and transcript of each anchor). The ins3
+closing line should name what the grandmother's next line あれ refers to (the accident), or the source's 嘘でした
+reads as being about the release notes. Rights gate: one confirmation covering all three voices.
+
+## Several inserts
+
+A project may hold `"inserts": [{"id", "cut", "resume", ...}]` instead of `"cut"`; each entry overrides the
+top-level keys it names (slides, narration, tts, events_template, events, work_dir, qa, entry_from; deep-merged).
+`resume` (also allowed in a single `"cut"`) is where the source continues; frames between cut and resume are
+skipped. `python3 common.py project.json` writes one derived single-insert config per entry to
+`<work>/inserts/<id>.json`: run `build_narration.py`, `resolve_events.py`, `make_telops.py`, `build_insert.py`,
+`preview.py` and `zoom_check.py` on those; `build_all.py`, `build_audio.py`, `assemble.py`, `check_output.py`
+and `verify_frames.py` take the main config. `pick_takes.py project.json ... --insert <id>` writes the picks into
+that entry (never into a derived file, which is rewritten). In `checks`, `"T2"` / `"T3"` are the times inside the
+second and third insert. `qa.sync_times` needs one time in every source piece between inserts (`check_output.py`
+warns otherwise). Measured on a synthetic 20 s source with 3 inserts: a resume moved by 0.4 s makes the frame
+count NG and the sync of the piece after it -100 ms NG.
 
 ## Default video (when the user names no video)
 
@@ -255,6 +288,6 @@ listening happens on that mp4.
 
 ## Credit
 
-The default preset is built on a video by the YouTube channel @AiLabokoikoi
-(https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw). The video is not redistributed; its use is subject to
+Both theme presets (回覧板編 and 戦闘機編) are built on videos by the YouTube channel @AiLabokoikoi
+(https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw). The videos are not redistributed; their use is subject to
 the creator's terms, and the credit does not imply the creator's permission or endorsement.

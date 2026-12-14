@@ -46,7 +46,7 @@ Only `skills/` is loaded as a skill; `skills-ja/` holds a Japanese translation f
 ### Use
 
 Ask Claude Code something like "insert these slides into this video right after <scene>, narrated by <character>".
-If you name no video, the skill uses its default video (see Special Thanks) with the ready preset, and asks only for the slides.
+If you name no video, the skill offers its two themes (see Special Thanks): 回覧板編 (one insert, the default) and 戦闘機編 (three news reports taken over by release notes split into three parts), each with a ready preset, and asks only for the slides. A project can hold several inserts, each skipping the source stretch it replaces.
 
 ## Requirements
 
@@ -73,9 +73,10 @@ at a time; see
 
 The default preset (`scripts/examples/default-video.json`) is built on a video by the YouTube channel
 **AI動画ラボコイコイ** (@AiLabokoikoi, https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw):
-https://www.youtube.com/watch?v=fxS4P6IhKxs. Thank you for the wonderful video.
+https://www.youtube.com/watch?v=fxS4P6IhKxs (theme 回覧板編), and the theme preset 戦闘機編
+(`scripts/examples/fighter-jet.json`) on https://www.youtube.com/watch?v=_D04Ypaxmgw. Thank you for the wonderful videos.
 
-The video itself is not included in or redistributed by this repository; the preset only holds measured times,
+The videos themselves are not included in or redistributed by this repository; the preset only holds measured times,
 positions and colors. Any use of the video is subject to the creator's terms. This credit does not imply the
 creator's permission or endorsement.
 

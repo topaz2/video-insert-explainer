@@ -1,11 +1,14 @@
 """Assemble the full soundtrack (before loudnorm) at sample_rate stereo float: the source with word/line
-replacements (anywhere on the source timeline, before or after the cut), split into part A | the insert
-(narration, sound effects, interjections) | part C.
+replacements (anywhere on the source timeline, before or after a cut), split into source pieces with each insert
+(narration, sound effects, interjections) between them.
 
 usage: python3 build_audio.py <project.json> <out.wav> [--extra-db X]
 
 Boundaries are whole video frames (spf = sample_rate / fps samples each), so audio and video cannot drift:
-  part A = source frames [0, cut_frame), insert = insert_frames, part C = source frames [cut_frame, base_frames).
+  source [0, cut_1) | insert 1 | source [resume_1, cut_2) | insert 2 | ... | source [resume_n, base_frames);
+  resume = cut unless the insert skips source frames. One insert: source [0, cut) | insert | source [resume, end).
+Each insert's narration, events and narration gain come from its own (derived) config, so qa.dialogue and
+audio.narration_gain_db can differ per insert (a different speaker each time).
 Config "audio":
   narration_gain_db  gain for the placed narration, or "auto" (the default when absent): the integrated loudness of
                      the source dialogue window (config qa.dialogue [start, dur] on the work copy) minus that of
@@ -67,6 +70,22 @@ def narration_gain(pj, cfg):
     return gain
 
 
+def insert_audio(ins, extra, sr):
+    """The soundtrack of one insert: narration at its gain, sound effects and interjections from its events."""
+    cfg = ins.get("audio", {})
+    at = lambda t: round(t * sr)  # noqa: E731
+    out = np.zeros((ins.insert_frames * ins.spf, 2), np.float32)
+    add(out, load(ins.p(ins.get("narration.full")), sr), 0, narration_gain(ins, cfg) + extra)
+    for fx in ins.events.get("sfx", []):
+        clip = load(ins.p(fx["file"]), sr)
+        for t in fx["times"]:
+            add(out, clip, at(t), fx.get("gain_db", 0.0) + extra)
+    for ij in ins.events.get("interjections", []):
+        if ij.get("sound"):
+            add(out, load(ins.p(ij["sound"]), sr), at(ij["t"]))
+    return out
+
+
 def main():
     pj = Project(sys.argv[1])
     out = sys.argv[2]
@@ -75,13 +94,14 @@ def main():
     sr, spf = pj.sr, pj.spf
     at = lambda t: round(t * sr)  # noqa: E731
     orig = base_audio(pj.base, sr)
-    a_len, i_len = pj.cut_frame * spf, pj.insert_frames * spf
-    c_len = (pj.base_frames - pj.cut_frame) * spf
-    if len(orig) < a_len + c_len:
-        orig = np.concatenate([orig, np.zeros((a_len + c_len - len(orig), 2), np.float32)])
+    total = pj.base_frames * spf
+    if len(orig) < total:
+        orig = np.concatenate([orig, np.zeros((total - len(orig), 2), np.float32)])
+    # source stretches the inserts replace: [cut, resume), as sample ranges (empty when nothing is skipped)
+    gaps = [(i.cut_frame * spf, i.resume_frame * spf) for i in pj.inserts]
 
     # replacements work on the whole source timeline (before the split), like the plates
-    src = orig[: a_len + c_len].copy()
+    src = orig[:total].copy()
     for rp in cfg.get("replacements", []):
         clip = load(pj.p(rp["file"]), sr)
         if rp["type"] == "line":
@@ -96,34 +116,34 @@ def main():
             # mute the source under the new word with fades centred on its edges (no gap of full silence)
             xf = at(rp.get("xfade", 0.02))
             hx = xf // 2
-            s = at(rp["start"]) if "start" in rp else at(rp["end"]) - len(clip)
-            m0, m1 = s - hx, s + len(clip) - hx
+            s0 = at(rp["start"]) if "start" in rp else at(rp["end"]) - len(clip)
+            e0 = s0 + len(clip)
+            m0, m1 = s0 - hx, e0 - hx
             src[m0: m0 + xf] *= ramp(xf, False)
             src[m0 + xf: m1] = 0
             src[m1: m1 + xf] *= ramp(xf, True)
-            add(src, clip, s)
-        if (s0 if rp["type"] == "line" else s) < a_len < (e0 if rp["type"] == "line" else s + len(clip)):
-            print(f'WARNING replacement {rp["file"]} straddles the cut; move the cut or the replacement')
-    part_a = src[:a_len].copy()
+            add(src, clip, s0)
+        if any(s0 < g1 and g0 < e0 or s0 < g0 < e0 for g0, g1 in gaps):
+            print(f'WARNING replacement {rp["file"]} straddles a cut or a skipped stretch; move the cut or the replacement')
+
     fade = at(pj.get("audio.fade_at_cut", 0.05))
-    part_a[-fade:] *= ramp(fade, False)
-
-    ins = np.zeros((i_len, 2), np.float32)
-    add(ins, load(pj.p(pj.get("narration.full")), sr), 0, narration_gain(pj, cfg) + extra)
-    for fx in pj.events.get("sfx", []):
-        clip = load(pj.p(fx["file"]), sr)
-        for t in fx["times"]:
-            add(ins, clip, at(t), fx.get("gain_db", 0.0) + extra)
-    for ij in pj.events.get("interjections", []):
-        if ij.get("sound"):
-            add(ins, load(pj.p(ij["sound"]), sr), at(ij["t"]))
-
-    part_c = src[a_len:].copy()
-    part_c[:fade] *= ramp(fade, True)
-    full = np.concatenate([part_a, ins, part_c])
+    parts, report, start = [], [], 0
+    for n, ins in enumerate(pj.inserts, start=1):
+        piece = src[start: ins.cut_frame * spf].copy()
+        if start:
+            piece[:fade] *= ramp(fade, True)
+        piece[-fade:] *= ramp(fade, False)
+        ia = insert_audio(ins, extra, sr)
+        parts += [piece, ia]
+        report.append(f"source {start / sr:.3f}-{ins.cut_frame * spf / sr:.3f} + insert {n} {len(ia) / sr:.3f}")
+        start = ins.resume_frame * spf
+    tail = src[start:].copy()
+    tail[:fade] *= ramp(fade, True)
+    parts.append(tail)
+    report.append(f"source {start / sr:.3f}-{total / sr:.3f}")
+    full = np.concatenate(parts)
     sf.write(out, full, sr, subtype="FLOAT")
-    print(f"{out}: {len(full) / sr:.4f} s (A {a_len / sr:.3f} + insert {i_len / sr:.3f} + C {c_len / sr:.3f}); "
-          f"peak {20 * np.log10(np.abs(full).max() + 1e-12):.1f} dBFS")
+    print(f"{out}: {len(full) / sr:.4f} s ({'; '.join(report)}); peak {20 * np.log10(np.abs(full).max() + 1e-12):.1f} dBFS")
 
 
 if __name__ == "__main__":

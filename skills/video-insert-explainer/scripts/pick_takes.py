@@ -2,7 +2,8 @@
 
 usage: $VIE_TTS_PY pick_takes.py <project.json> <scores.json> [<scores2.json> ...] --texts texts.json
                                  [--min-asr 0.95] [--max-kana-errors 1]
-                                 [--key-word 機能追加,キノーツイカ,昨日追加 --shape LHHHLL] [--key narration.take] [--dry-run]
+                                 [--key-word 機能追加,キノーツイカ,昨日追加 --shape LHHHLL] [--key narration.take]
+                                 [--insert ID] [--dry-run]
 (the TTS venv: common.py imports Pillow)
 
 A take is dropped when its whisper reading does not match the script (score.py's asr = 1 - kana error rate):
@@ -14,6 +15,8 @@ A take is dropped when its whisper reading does not match the script (score.py's
     test that the word is said as one accent phrase (no dip-and-rise as in 昨日|追加). Same kana is not enough: a
     homophone reads identically, only the pitch shape tells them apart. --shape is the dictionary pattern and only
     sets the mora count.
+With several inserts, pass the main project.json and --insert <id>: the picks go into that entry of "inserts"
+(the derived <work>/inserts/<id>.json is rewritten from it on the next run, so never write picks there).
 Among the takes left the highest total wins. Relative wav paths resolve against the project folder (where score.py
 ran). Picks are merged into <key> as {"<id>": "<absolute wav>"}. A sentence with no take left, or a picked wav that
 does not exist, is printed and the script exits 1 without writing: generate more seeds or a respelling for that
@@ -71,6 +74,7 @@ def main():
     ap.add_argument("--shape", default="")
     ap.add_argument("--asr-python", default=os.environ.get("VIE_ASR_PY", ""))
     ap.add_argument("--key", default="narration.take")
+    ap.add_argument("--insert", default="", help='id of the "inserts" entry the picks belong to')
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     spellings = [w for w in a.key_word.split(",") if w]
@@ -111,13 +115,19 @@ def main():
         return
     cfg = json.load(open(a.project, encoding="utf-8"))
     node = cfg
+    if a.insert:
+        node = next((i for i in cfg.get("inserts", []) if i["id"] == a.insert), None)
+        if node is None:
+            sys.exit(f'no "inserts" entry with id {a.insert} in {a.project}')
+    elif "inserts" in cfg:
+        sys.exit("this project has several inserts: pass --insert <id>")
     *parents, last = a.key.split(".")
     for k in parents:
         node = node.setdefault(k, {})
     node[last] = {**node.get(last, {}), **picks}
     with open(a.project, "w", encoding="utf-8") as fh:
         json.dump(cfg, fh, ensure_ascii=False, indent=2)
-    print(f"wrote {len(picks)} picks to {a.key} in {a.project}")
+    print(f"wrote {len(picks)} picks to {a.key} in {a.project}{f' (insert {a.insert})' if a.insert else ''}")
 
 
 if __name__ == "__main__":

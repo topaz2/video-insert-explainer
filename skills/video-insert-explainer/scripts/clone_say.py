@@ -67,7 +67,7 @@ def load_project(path):
     if cfg.get("rights", {}).get("voice_clone_authorized") is not True:
         raise SystemExit("refusing: rights.voice_clone_authorized must be the boolean true for this project "
                          "(ask the user, per video, before cloning a voice)")
-    root = os.path.dirname(os.path.abspath(path))
+    root = cfg.get("_root") or os.path.dirname(os.path.abspath(path))  # derived insert configs carry _root
     t = cfg["tts"]
     p = lambda x: x if os.path.isabs(x) else os.path.join(root, x)  # noqa: E731
     model = t.get("model", "Qwen/Qwen3-TTS-12Hz-1.7B-Base")

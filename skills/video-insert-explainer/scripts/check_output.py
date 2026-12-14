@@ -2,10 +2,12 @@
 
 usage: python3 check_output.py <project.json> <final.mp4> [--sync 30,200,400] [--dialogue START,DUR]
 
-- frames: output frame count must equal base_frames + insert_frames.
-- sync: for each source time t (seconds, outside the insert), cross-correlates 2 s of source audio with the same
-  stretch of the output (mapped across the insert) and prints the lag in ms; anything but ~0 is a drift.
-- loudness: whole output, the insert alone, and a source dialogue window (--dialogue) for comparison.
+- frames: output frame count must equal base_frames - skipped source frames + every insert's frames.
+- sync: for each source time t (seconds, outside the inserts and the stretches they skip), cross-correlates 2 s
+  of source audio with the same stretch of the output (mapped across every insert before it) and prints the lag
+  in ms; anything but ~0 is a drift. With several inserts, give at least one time in every source piece between
+  them, or a drift after a later insert goes unseen (a warning names any piece without one).
+- loudness: whole output, each insert alone, and a source dialogue window (--dialogue) for comparison.
 - blackdetect / freezedetect stretches are printed with their output times; compare them with the source
   before calling one a defect (the source may contain them too, and a held slide is frozen by design).
 Pick sync times inside speech or other non-periodic sound: a steady tone correlates at many lags and
@@ -48,20 +50,23 @@ def main():
     bad = 0
     got = int(subprocess.run([ff("ffprobe"), "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
                               "stream=nb_read_packets", "-of", "csv=p=0", a.final], capture_output=True, text=True).stdout.strip())
-    want = pj.base_frames + pj.insert_frames
+    want = pj.out_frames
     print(f"frames {got} (expected {want})", "OK" if got == want else "NG")
     bad += got != want
-    ins0 = pj.cut_frame / pj.fps
-    ins_len = pj.insert_frames / pj.fps
-    for tok in filter(None, a.sync.split(",")):
-        t = float(tok)
-        out_t = t if t < ins0 else t + ins_len
+    times = [float(tok) for tok in filter(None, a.sync.split(","))]
+    edges = [0] + [x for i in pj.inserts for x in (i.cut_frame, i.resume_frame)] + [pj.base_frames]
+    for k in range(0, len(edges), 2):
+        if not any(edges[k] <= round(t * pj.fps) < edges[k + 1] for t in times):
+            print(f"WARNING no sync time in source piece {edges[k] / pj.fps:.2f}-{edges[k + 1] / pj.fps:.2f}s")
+    for t in times:
+        out_t = pj.out_frame("o", t) / pj.fps
         lag = lag_ms(pcm(pj.base, t, 2.0), pcm(a.final, out_t, 2.0))
         ok = abs(lag) <= 1000 / pj.fps
         bad += not ok
         print(f"sync src {t:.2f}s -> out {out_t:.2f}s: lag {lag:+.1f} ms", "OK" if ok else "NG")
     print("loudness whole", measure(a.final))
-    print("loudness insert", measure(a.final, ins0, ins_len))
+    for n, ins in enumerate(pj.inserts, start=1):
+        print(f"loudness insert {n}", measure(a.final, pj.insert_start(n) / pj.fps, ins.insert_frames / pj.fps))
     if a.dialogue:
         s, d = map(float, a.dialogue.split(","))
         print(f"loudness source dialogue {s}+{d}", measure(pj.base, s, d))

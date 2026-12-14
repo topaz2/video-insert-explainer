@@ -3,7 +3,8 @@
 usage: python3 verify_frames.py <project.json> <final.mp4> <outdir>
 
 Config "checks": [{"group": "...", "picks": [["o"|"T", seconds, "label"], ...]}, ...]
-  "o" = source-video time (before or after the insert), "T" = insert time. Frame numbers come from
+  "o" = source-video time (before or after an insert), "T" = time in the first insert, "T2", "T3"... = time in
+  that insert (a source time inside a stretch an insert skips is refused). Frame numbers come from
   Project.out_frame, so a check can never land on the wrong side of the cut.
 For every plate and replacement, pick the frame just before, the first, middle and last frame, and the frame
 just after; for zooming text also every frame of the zoom.
@@ -34,7 +35,7 @@ def main():
         for axis, t, label in g["picks"]:
             n = pj.out_frame(axis, t)
             im = Image.open(path_of[n]).convert("RGB").resize((640, 360))
-            text = f"out {n / pj.fps:.3f}s ({'src' if axis == 'o' else 'T'} {t:.3f}) {label}"
+            text = f"out {n / pj.fps:.3f}s ({'src' if axis == 'o' else axis} {t:.3f}) {label}"
             d = ImageDraw.Draw(im)
             d.rectangle((0, 0, 14 + f.getlength(text), 30), fill="black")
             d.text((6, 3), text, font=f, fill="yellow")

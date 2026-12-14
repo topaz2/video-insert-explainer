@@ -2,6 +2,8 @@
 subtitles, interjections and page turns, a white flash, then the source again.
 
 usage: python3 preview.py <project.json> [--pre 10] [--post 15]  -> <work>/preview/index.html
+With several inserts, run it on each derived config (<work>/inserts/<id>.json, written by build_all.py or
+`python3 common.py <project.json>`); it returns to the source at the insert's resume point.
 
 Encodes a VP9/Opus clip of the source around the cut (headless Chromium builds often lack H.264) and writes a
 page driven by the resolved events, timeline.json and the subtitles - the same numbers the real render uses.
@@ -42,7 +44,7 @@ function tick(t){const pg=D.pages.find(p=>t>=p[1]&&t<p[2]);
  $("pip").style.display=pip?"block":"none";if(pip){$("pip").src=pip.pip;$("pip").style.left=pip.x+"%";$("pip").style.top=pip.y+"%"}
  D.sfx.forEach((f,i)=>f.times.forEach((x,k)=>{if(t>=x)once("fx"+i+"_"+k,()=>{const a=$("fx"+i).cloneNode();a.play()})}));
  if(t>=D.len-0.16)once("end",()=>{$("flash").style.opacity=1;setTimeout(()=>{show(-1);$("sub").style.display="none";
- $("pip").style.display="none";v.currentTime=D.cut;v.play();$("flash").style.opacity=0;ph="post"},90)})}
+ $("pip").style.display="none";v.currentTime=D.resume;v.play();$("flash").style.opacity=0;ph="post"},90)})}
 function loop(){if(ph==="pre"&&v.currentTime>=D.cut-0.05){ph="ins";v.pause();$("narr").currentTime=0;$("narr").play();t0=performance.now()}
  else if(ph==="ins")tick((performance.now()-t0)/1000);if(ph!=="done")requestAnimationFrame(loop)}
 $("go").onclick=async()=>{fired=new Set();v.currentTime=0;await v.play();ph="pre";requestAnimationFrame(loop)};
@@ -62,7 +64,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     cut = pj.cut_frame / pj.fps
     start = max(0.0, cut - a.pre)
-    run([ff(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{a.pre + a.post:.3f}", "-i", pj.base,
+    span = pj.resume_frame / pj.fps - start + a.post
+    run([ff(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-t", f"{span:.3f}", "-i", pj.base,
          "-vf", "scale=1280:-2", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "2500k",
          "-c:a", "libopus", os.path.join(out, "clip.webm")])
     rel = lambda p: os.path.relpath(pj.p(p), out)  # noqa: E731
@@ -71,7 +74,7 @@ def main():
     subs = [{"s": s.get("voice", s["start"]), "e": s["end"], "t": subs_txt.get(s["id"], "").replace("／", "<br>")} for s in tl["segs"]]
     subs += [{"s": j["t"], "e": j["t"] + j["dur"], "t": j["text"]} for j in ev.get("interjections", [])]
     px, py = ev.get("pip_pos", [1500, 620])
-    data = {"cut": cut - start, "pages": ev["pages"], "last": ev["pages"][-1][0], "expand": ev["entry"]["expand"][1],
+    data = {"cut": cut - start, "resume": pj.resume_frame / pj.fps - start, "pages": ev["pages"], "last": ev["pages"][-1][0], "expand": ev["entry"]["expand"][1],
             "shrink": ev["shrink"][0], "exit": ev["exit"][1], "len": ev["insert_len"], "head": ev.get("heading"),
             "subs": sorted(subs, key=lambda x: x["s"]), "sfx": [{"times": f["times"]} for f in ev.get("sfx", [])],
             "ij": [{"t": j["t"], "pip": rel(j["pip"]), "x": px / 19.2, "y": py / 10.8} for j in ev.get("interjections", [])]}

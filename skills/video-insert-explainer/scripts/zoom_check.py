@@ -56,6 +56,18 @@ def suggest(slide, rect, boxes):
     return None
 
 
+def zoomed_spans(entries, zoom_len):
+    """Spans a slide is not at its full view: from the first target to the zoom-out that ends a chain of targets."""
+    spans, start = [], None
+    for t0, target in entries:
+        if target is not None and start is None:
+            start = t0
+        elif target is None and start is not None:
+            spans.append((start, t0 + zoom_len))
+            start = None
+    return spans + ([(start, float("inf"))] if start is not None else [])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("project")
@@ -88,8 +100,7 @@ def main():
                       f"({worst[0]:.1%} ink under its box); try {fix}")
             else:
                 print(f"OK   slide {sl} zoom {target} at {t0:.2f}s ({len(hits)} subtitles, ink {worst[0]:.2%})")
-    holds = {sl: [(t0, entries[i + 1][0] + zoom_len if i + 1 < len(entries) else float("inf"))
-                  for i, (t0, target) in enumerate(entries) if target is not None] for sl, entries in zooms.items()}
+    holds = {sl: zoomed_spans(entries, zoom_len) for sl, entries in zooms.items()}
     for sl, p0, p1 in ev["pages"]:
         slide = np.asarray(Image.open(pj.p(pj.get("slides")[sl - 1])).convert("RGB"))
         sh_, sw_ = slide.shape[:2]

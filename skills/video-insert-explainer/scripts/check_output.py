@@ -6,12 +6,13 @@ usage: python3 check_output.py <project.json> <final.mp4> [--sync 30,200,400] [-
 - sync: for each source time t (seconds, outside the inserts and the stretches they skip), cross-correlates 2 s
   of source audio with the same stretch of the output (mapped across every insert before it) and prints the lag
   in ms; anything but ~0 is a drift. With several inserts, give at least one time in every source piece between
-  them, or a drift after a later insert goes unseen (a warning names any piece without one).
+  them, with its 2 s window inside the piece, or a drift after a later insert goes unseen: with several inserts
+  a piece without one is NG, with one insert a warning.
 - loudness: whole output, each insert alone, and a source dialogue window (--dialogue) for comparison.
 - blackdetect / freezedetect stretches are printed with their output times; compare them with the source
   before calling one a defect (the source may contain them too, and a held slide is frozen by design).
 Pick sync times inside speech or other non-periodic sound: a steady tone correlates at many lags and
-reports a false offset. Exits 1 if the frame count or any sync lag (> 1 frame) is off.
+reports a false offset. Exits 1 if the frame count or any sync lag (> 1 frame) is off, or a piece between inserts has no sync time.
 """
 
 import argparse
@@ -56,7 +57,7 @@ def main():
     times = [float(tok) for tok in filter(None, a.sync.split(","))]
     edges = [0] + [x for i in pj.inserts for x in (i.cut_frame, i.resume_frame)] + [pj.base_frames]
     for k in range(0, len(edges), 2):
-        if not any(edges[k] <= round(t * pj.fps) < edges[k + 1] for t in times):
+        if not any(edges[k] <= round(t * pj.fps) and round((t + 2.0) * pj.fps) <= edges[k + 1] for t in times):
             multi = len(pj.inserts) > 1  # a later insert's length error shows only in the pieces after it
             bad += multi
             print(f"{'NG' if multi else 'WARNING'} no sync time in source piece "

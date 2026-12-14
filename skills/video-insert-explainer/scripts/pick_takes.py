@@ -127,6 +127,9 @@ def main():
     node[last] = {**node.get(last, {}), **picks}
     with open(a.project, "w", encoding="utf-8") as fh:
         json.dump(cfg, fh, ensure_ascii=False, indent=2)
+    if a.insert:  # the per-insert scripts read the derived config, so rewrite it now
+        from common import Project
+        Project(a.project).insert_configs()
     print(f"wrote {len(picks)} picks to {a.key} in {a.project}{f' (insert {a.insert})' if a.insert else ''}")
 
 

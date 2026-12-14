@@ -10,7 +10,7 @@ It covers download, cut-point search, script, voice clone (Qwen3-TTS), Japanese 
 
 - `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json` — the marketplace and plugin manifests (the repository root is both)
 - `skills/video-insert-explainer/SKILL.md` — the skill (English)
-- `skills/video-insert-explainer/scripts/` — the pipeline scripts; `scripts/examples/` holds a fictional example config (`project.example.json`) and the default-video preset (`default-video.json`, values measured on the default video)
+- `skills/video-insert-explainer/scripts/` — the pipeline scripts; `scripts/examples/` holds a fictional example config (`project.example.json`) and the two theme presets, 回覧板編 (`default-video.json`) and 戦闘機編 (`fighter-jet.json`), with values measured on their videos
 - `skills-ja/video-insert-explainer/SKILL.ja.md` — the same skill in Japanese (for human readers)
 
 ## Install

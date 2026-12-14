@@ -73,9 +73,9 @@ second and third insert. `qa.sync_times` needs one time in every source piece be
 warns otherwise). Measured on a synthetic 20 s source with 3 inserts: a resume moved by 0.4 s makes the frame
 count NG and the sync of the piece after it -100 ms NG.
 
-## Default video (when the user names no video)
+## Default video (theme 回覧板編)
 
-Unless the user names another video, build on https://www.youtube.com/watch?v=fxS4P6IhKxs (channel
+When the user picks 回覧板編, or names no video and the request fits only it, build on https://www.youtube.com/watch?v=fxS4P6IhKxs (channel
 @AiLabokoikoi, https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw) with the ready preset
 `scripts/examples/default-video.json`. Ask only for the slides (and anything genuinely missing, such as which
 announcement they describe); the insert point, the circular → feature-update analogy, the narrator and every

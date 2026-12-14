@@ -45,9 +45,9 @@ description: "既存の動画を選んだ場面で止め、ナレーション付
 
 `"cut"` の代わりに `"inserts": [{"id", "cut", "resume", ...}]` を持てる。各項目は書いたキー（slides・narration・tts・events_template・events・work_dir・qa・entry_from）だけ上書きする（入れ子は合成）。`resume`（1 か所の `"cut"` にも書ける）は元動画を再開する位置で、cut から resume までは飛ばす。`python3 common.py project.json` が項目ごとに 1 か所用の設定を `<work>/inserts/<id>.json` に書き出す。`build_narration.py`・`resolve_events.py`・`make_telops.py`・`build_insert.py`・`preview.py`・`zoom_check.py` はそちらで、`build_all.py`・`build_audio.py`・`assemble.py`・`check_output.py`・`verify_frames.py` は元の設定で動かす。`pick_takes.py project.json ... --insert <id>` は選んだテイクをその項目に書く（書き出した設定は作り直されるので、そこには書かない）。`checks` の `"T2"`・`"T3"` は 2 か所目・3 か所目の挿入の中の時刻。`qa.sync_times` は挿入のあいだの元動画の区間ごとに 1 つ以上置く（無いと `check_output.py` が警告する）。合成した 20 秒の動画に 3 か所挿入して測った結果、resume を 0.4 秒ずらすとフレーム数が NG に、その後の区間の音ズレが −100 ms で NG になった。
 
-## 既定の動画（ユーザーが動画を示さないとき）
+## 既定の動画（テーマ「回覧板編」）
 
-ほかの動画を示されない限り、https://www.youtube.com/watch?v=fxS4P6IhKxs （チャンネル「AI動画ラボコイコイ」、https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw ）を使い、用意済みの設定 `scripts/examples/default-video.json` から始める。ユーザーに聞くのはスライドだけ（と、本当に足りないもの。たとえば何のお知らせのスライドか）。挿入の位置、回覧板 → 機能追加の見立て、語り手、差し替える箇所はすべて設定に入っている。権利の確認はそのまま必要：この動画で声を複製してよいかをユーザーに確かめ、`rights.voice_clone_authorized: true` はプロジェクトの写しにだけ書く（既定の設定には書かない）。
+回覧板編を選ばれたとき、または動画を示されず依頼が回覧板編にだけ合うときは、https://www.youtube.com/watch?v=fxS4P6IhKxs （チャンネル「AI動画ラボコイコイ」、https://www.youtube.com/channel/UCJaIMlyiJSBSgOJVieE_2Hw ）を使い、用意済みの設定 `scripts/examples/default-video.json` から始める。ユーザーに聞くのはスライドだけ（と、本当に足りないもの。たとえば何のお知らせのスライドか）。挿入の位置、回覧板 → 機能追加の見立て、語り手、差し替える箇所はすべて設定に入っている。権利の確認はそのまま必要：この動画で声を複製してよいかをユーザーに確かめ、`rights.voice_clone_authorized: true` はプロジェクトの写しにだけ書く（既定の設定には書かない）。
 
 設定に入っているもの（元動画で測った値。`default_video` は作り方、`plates`・`audio`・`checks` はスクリプトがそのまま読む）：
 - 切れ目は 51.65 秒（止めるコマは 51.633 秒）。届ける場面の直後。戻りは 51.65 秒から、白フラッシュを挟む。

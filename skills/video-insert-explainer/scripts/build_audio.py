@@ -123,22 +123,26 @@ def main():
             src[m0 + xf: m1] = 0
             src[m1: m1 + xf] *= ramp(xf, True)
             add(src, clip, s0)
-        if any(s0 < g1 and g0 < e0 or s0 < g0 < e0 for g0, g1 in gaps):
+        if any(s0 < g1 and g0 < e0 for g0, g1 in gaps):
             print(f'WARNING replacement {rp["file"]} straddles a cut or a skipped stretch; move the cut or the replacement')
 
     fade = at(pj.get("audio.fade_at_cut", 0.05))
     parts, report, start = [], [], 0
     for n, ins in enumerate(pj.inserts, start=1):
         piece = src[start: ins.cut_frame * spf].copy()
-        if start:
-            piece[:fade] *= ramp(fade, True)
-        piece[-fade:] *= ramp(fade, False)
+        f = min(fade, len(piece) // 2)  # a piece between two close inserts can be shorter than both fades
+        if start and f:
+            piece[:f] *= ramp(f, True)
+        if f:
+            piece[-f:] *= ramp(f, False)
         ia = insert_audio(ins, extra, sr)
         parts += [piece, ia]
         report.append(f"source {start / sr:.3f}-{ins.cut_frame * spf / sr:.3f} + insert {n} {len(ia) / sr:.3f}")
         start = ins.resume_frame * spf
     tail = src[start:].copy()
-    tail[:fade] *= ramp(fade, True)
+    f = min(fade, len(tail))
+    if f:
+        tail[:f] *= ramp(f, True)
     parts.append(tail)
     report.append(f"source {start / sr:.3f}-{total / sr:.3f}")
     full = np.concatenate(parts)

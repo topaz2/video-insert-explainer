@@ -69,8 +69,9 @@ skipped. `python3 common.py project.json` writes one derived single-insert confi
 `preview.py` and `zoom_check.py` on those; `build_all.py`, `build_audio.py`, `assemble.py`, `check_output.py`
 and `verify_frames.py` take the main config. `pick_takes.py project.json ... --insert <id>` writes the picks into
 that entry (never into a derived file, which is rewritten). In `checks`, `"T2"` / `"T3"` are the times inside the
-second and third insert. `qa.sync_times` needs one time in every source piece between inserts (`check_output.py`
-warns otherwise). Measured on a synthetic 20 s source with 3 inserts: a resume moved by 0.4 s makes the frame
+second and third insert. `qa.sync_times` needs one time in every source piece between inserts, its 2 s window inside the
+piece (`check_output.py` fails otherwise). `common.py` refuses a cut that is not after the previous resume (in
+frames), duplicate ids, and two inserts that would write one events / narration file. Measured on a synthetic 20 s source with 3 inserts: a resume moved by 0.4 s makes the frame
 count NG and the sync of the piece after it -100 ms NG.
 
 ## Default video (theme 回覧板編)

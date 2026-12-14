@@ -18,7 +18,8 @@ def project(inserts, lens, base_frames=600):
         with open(os.path.join(d, "work", ins["id"], "events.json"), "w") as f:
             json.dump({"insert_len": sec}, f)
         ins.setdefault("events", f'work/{ins["id"]}/events.json')
-        ins.setdefault("narration", {"timeline": f'work/{ins["id"]}/timeline.json'})
+        ins.setdefault("narration", {"timeline": f'work/{ins["id"]}/timeline.json',
+                                     "clips_dir": f'work/{ins["id"]}/clips'})
     path = os.path.join(d, "project.json")
     with open(path, "w") as f:
         json.dump({"fps": FPS, "work_dir": "work", "source": {}, "inserts": inserts}, f)
@@ -48,14 +49,21 @@ class MultiInsert(unittest.TestCase):
 
     def test_a_cut_must_follow_the_previous_resume(self):
         for cut in (4.0, 3.5):
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(SystemExit, "must come after"):
                 project([{"id": "a", "cut": 3.0, "resume": 4.0}, {"id": "b", "cut": cut}], [1, 1]).inserts
 
+    def test_a_cut_in_the_resume_frame_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "must come after"):
+            project([{"id": "a", "cut": 3.0, "resume": 4.02}, {"id": "b", "cut": 4.03}], [1, 1]).inserts
+
     def test_inserts_may_not_share_an_output_file(self):
-        with self.assertRaises(SystemExit):
-            project([{"id": "a", "cut": 3.0}, {"id": "b", "cut": 8.0, "events": "work/a/events.json"}], [1, 1]).inserts
-        with self.assertRaises(SystemExit):
-            project([{"id": "a", "cut": 3.0}, {"id": "a", "cut": 8.0, "work_dir": "work/x"}], [1, 1]).inserts
+        cases = [([{"id": "a", "cut": 3.0}, {"id": "b", "cut": 8.0, "events": "work/a/events.json"}], "share events"),
+                 ([{"id": "a", "cut": 3.0}, {"id": "a", "cut": 8.0, "work_dir": "work/x"}], "share id"),
+                 ([{"id": "a", "cut": 3.0, "narration": {"timeline": "work/a/t.json"}},
+                   {"id": "b", "cut": 8.0, "narration": {"timeline": "work/b/t.json"}}], "share narration.clips_dir")]
+        for inserts, msg in cases:
+            with self.assertRaisesRegex(SystemExit, msg):
+                project(inserts, [1, 1]).inserts
 
     def test_deep_merge(self):
         self.assertEqual(deep_merge({"n": {"a": 1, "b": 2}, "x": 1}, {"n": {"b": 3}}), {"n": {"a": 1, "b": 3}, "x": 1})

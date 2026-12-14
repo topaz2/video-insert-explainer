@@ -16,7 +16,7 @@ A take is dropped when its whisper reading does not match the script (score.py's
     homophone reads identically, only the pitch shape tells them apart. --shape is the dictionary pattern and only
     sets the mora count.
 With several inserts, pass the main project.json and --insert <id>: the picks go into that entry of "inserts"
-(the derived <work>/inserts/<id>.json is rewritten from it on the next run, so never write picks there).
+(the derived <work>/inserts/<id>.json is rewritten from it right after, so never write picks there).
 Among the takes left the highest total wins. Relative wav paths resolve against the project folder (where score.py
 ran). Picks are merged into <key> as {"<id>": "<absolute wav>"}. A sentence with no take left, or a picked wav that
 does not exist, is printed and the script exits 1 without writing: generate more seeds or a respelling for that
@@ -128,7 +128,6 @@ def main():
     with open(a.project, "w", encoding="utf-8") as fh:
         json.dump(cfg, fh, ensure_ascii=False, indent=2)
     if a.insert:  # the per-insert scripts read the derived config, so rewrite it now
-        from common import Project
         Project(a.project).insert_configs()
     print(f"wrote {len(picks)} picks to {a.key} in {a.project}{f' (insert {a.insert})' if a.insert else ''}")
 

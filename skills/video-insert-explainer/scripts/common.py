@@ -109,7 +109,7 @@ class Project:
         os.makedirs(out_dir, exist_ok=True)
         cfgs, prev_resume = [], None
         for ins in self.cfg["inserts"]:
-            if prev_resume is not None and ins["cut"] <= prev_resume:
+            if prev_resume is not None and self.frame_at(ins["cut"]) <= self.frame_at(prev_resume):
                 raise SystemExit(f'insert {ins["id"]}: cut {ins["cut"]} must come after the previous resume {prev_resume}')
             prev_resume = ins.get("resume", ins["cut"])
             cfg = deep_merge({k: v for k, v in self.cfg.items() if k not in ("inserts", "checks", "plates")},
@@ -124,7 +124,8 @@ class Project:
         for cfg in cfgs:
             nar = cfg.get("narration", {})
             for key, rel in (("id", cfg["insert_id"]), ("work_dir", cfg["work_dir"]), ("events", cfg.get("events")),
-                             *((f"narration.{k}", nar.get(k)) for k in ("clips_dir", "timeline", "full"))):
+                             ("narration.clips_dir", nar.get("clips_dir", "work/narration/clips")),  # build_narration's default
+                             *((f"narration.{k}", nar.get(k)) for k in ("timeline", "full"))):
                 if rel is None:
                     continue
                 spot = (key, rel if key == "id" else os.path.normpath(self.p(rel)))

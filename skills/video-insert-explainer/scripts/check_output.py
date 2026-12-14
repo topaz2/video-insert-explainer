@@ -57,9 +57,12 @@ def main():
     edges = [0] + [x for i in pj.inserts for x in (i.cut_frame, i.resume_frame)] + [pj.base_frames]
     for k in range(0, len(edges), 2):
         if not any(edges[k] <= round(t * pj.fps) < edges[k + 1] for t in times):
-            print(f"WARNING no sync time in source piece {edges[k] / pj.fps:.2f}-{edges[k + 1] / pj.fps:.2f}s")
+            multi = len(pj.inserts) > 1  # a later insert's length error shows only in the pieces after it
+            bad += multi
+            print(f"{'NG' if multi else 'WARNING'} no sync time in source piece "
+                  f"{edges[k] / pj.fps:.2f}-{edges[k + 1] / pj.fps:.2f}s")
     for t in times:
-        out_t = pj.out_frame("o", t) / pj.fps
+        out_t = t + (pj.out_frame("o", t) - round(t * pj.fps)) / pj.fps
         lag = lag_ms(pcm(pj.base, t, 2.0), pcm(a.final, out_t, 2.0))
         ok = abs(lag) <= 1000 / pj.fps
         bad += not ok

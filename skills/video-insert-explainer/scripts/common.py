@@ -107,10 +107,10 @@ class Project:
             return [self.path]
         out_dir = self.p(os.path.join(self.get("work_dir", "work"), "inserts"))
         os.makedirs(out_dir, exist_ok=True)
-        paths, prev_resume = [], -1.0
+        cfgs, prev_resume = [], None
         for ins in self.cfg["inserts"]:
-            if ins["cut"] < prev_resume:
-                raise SystemExit(f'insert {ins["id"]}: cut {ins["cut"]} is before the previous resume {prev_resume}')
+            if prev_resume is not None and ins["cut"] <= prev_resume:
+                raise SystemExit(f'insert {ins["id"]}: cut {ins["cut"]} must come after the previous resume {prev_resume}')
             prev_resume = ins.get("resume", ins["cut"])
             cfg = deep_merge({k: v for k, v in self.cfg.items() if k not in ("inserts", "checks", "plates")},
                              {k: v for k, v in ins.items() if k not in ("id", "cut", "resume")})
@@ -119,7 +119,22 @@ class Project:
                 cfg["work_dir"] = os.path.join(self.get("work_dir", "work"), ins["id"])
             cfg["insert_id"] = ins["id"]
             cfg["_root"] = self.root
-            path = os.path.join(out_dir, f'{ins["id"]}.json')
+            cfgs.append(cfg)
+        owner = {}  # two inserts writing one file would overwrite each other in the parallel stages
+        for cfg in cfgs:
+            nar = cfg.get("narration", {})
+            for key, rel in (("id", cfg["insert_id"]), ("work_dir", cfg["work_dir"]), ("events", cfg.get("events")),
+                             *((f"narration.{k}", nar.get(k)) for k in ("clips_dir", "timeline", "full"))):
+                if rel is None:
+                    continue
+                spot = (key, rel if key == "id" else os.path.normpath(self.p(rel)))
+                if spot in owner:
+                    raise SystemExit(f'inserts {owner[spot]} and {cfg["insert_id"]} share {key} {rel}: '
+                                     "give each insert its own")
+                owner[spot] = cfg["insert_id"]
+        paths = []
+        for cfg in cfgs:
+            path = os.path.join(out_dir, f'{cfg["insert_id"]}.json')
             text = json.dumps(cfg, ensure_ascii=False, indent=1)
             if not os.path.exists(path) or open(path, encoding="utf-8").read() != text:
                 with open(path, "w", encoding="utf-8") as f:

@@ -27,8 +27,8 @@
    "qa": {"dialogue": [115.0, 11.0]},
    "reference": {"parts": [[115.00, 120.46], [135.90, 139.92]], "gap": 0.30, "from": "demucs vocals of 110.0-142.0",
                  "text": "速報です。この周辺で信号無視をした車が大事故を起こし、現場から立ち去った模様です。先ほど事故を起こし、現場から立ち去ったとされる高齢女性と"}},
-  {"id": "ins2", "cut": 201.6, "resume": 214.5, "entry_from": [1290, 47, 630],
-   "_why": "Studio anchor in the top-right inset over the jet flight. 緊急速報です ends 201.64 (jet noise under it, -21 to -24 dBFS between words). Her report ends at 214.44 (…緊急指名手配しました); the grandmother's はぁ starts 214.86. The inset is 1290-1920 x 0-448; the 16:9 start rect is centred in it.",
+  {"id": "ins2", "cut": 201.6, "resume": 214.8, "entry_from": [1290, 47, 630],
+   "_why": "Studio anchor in the top-right inset over the jet flight. 緊急速報です ends 201.64 (jet noise under it, -21 to -24 dBFS between words). Her report ends at 214.44 (…緊急指名手配しました) and its burned-in caption stays on screen to 214.77, so the video resumes at 214.8; the grandmother's はぁ starts 214.86. The inset is 1290-1920 x 0-448; the 16:9 start rect is centred in it.",
    "speaker": "female studio anchor in a navy jacket, shown in the top-right inset",
    "events_template": "ins2/events.template.json", "events": "work/ins2/events.json",
    "narration": {"sentences": "ins2/sentences.json", "subtitles": "ins2/subtitles.json", "clips_dir": "work/ins2/narration/clips",
@@ -54,7 +54,7 @@
  "qa": {"sync_times": [60.0, 160.0, 260.0, 400.0]},
  "checks": [
   {"group": "ins1 cut and return", "picks": [["o", 115.967, "last frame before"], ["T1", 0.0, "insert head"], ["T1", 0.3, "growing out of the inset"], ["o", 126.0, "first frame after (flash fading)"], ["o", 126.1, "after the flash"]]},
-  {"group": "ins2 cut and return", "picks": [["o", 201.567, "last frame before"], ["T2", 0.0, "insert head"], ["T2", 0.3, "growing out of the inset"], ["o", 214.5, "first frame after (flash fading)"], ["o", 214.6, "after the flash"]]},
+  {"group": "ins2 cut and return", "picks": [["o", 201.567, "last frame before"], ["T2", 0.0, "insert head"], ["T2", 0.3, "growing out of the inset"], ["o", 214.8, "first frame after (flash fading)"], ["o", 214.9, "after the flash"]]},
   {"group": "ins3 cut and return", "picks": [["o", 297.767, "last frame before"], ["T3", 0.0, "insert head"], ["T3", 0.3, "growing out of the wall TV"], ["o", 303.7, "first frame after (flash fading)"], ["o", 303.8, "after the flash"]]}
  ]
 }

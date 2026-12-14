@@ -30,7 +30,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from common import Project, ff
+from common import Project, ff, DEFAULT_CLIPS_DIR
 
 ONSET_DB = -35.0
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,7 +60,7 @@ def main():
     pj = Project(a.project)
     nc = pj.get("narration")
     sents = json.load(open(pj.p(nc["sentences"]), encoding="utf-8"))
-    clips = pj.p(nc.get("clips_dir", "work/narration/clips"))
+    clips = pj.p(nc.get("clips_dir", DEFAULT_CLIPS_DIR))
     os.makedirs(clips, exist_ok=True)
     only = set(filter(None, a.only.split(",")))
     take = nc.get("take", {})

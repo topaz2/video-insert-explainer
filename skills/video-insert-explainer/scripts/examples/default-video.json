@@ -67,7 +67,7 @@
    "pip": "ffmpeg -ss <pip_time> -i work/base_1080p.mp4 -frames:v 1 -vf \"crop=<w>:<h>:<x>:<y>,scale=384:216,pad=396:228:6:6:white\" <pip_out>",
    "events": "pip_pos [1500, 620]; caption color #8FD694 (matches the green sweater); show from 0.1 s before the sound for 0.9 s; place each in a narration gap"
   },
-  "loudness": {"source_dialogue_lufs": -13.1, "window": [40.0, 51.6], "_note": "Integrated loudness of the work copy over the dialogue just before the cut (same window as qa.dialogue); set audio.narration_gain_db so the narration matches it."}
+  "loudness": {"source_dialogue_lufs": -13.1, "window": [40.0, 51.6], "_note": "Integrated loudness of the work copy over the dialogue just before the cut (same window as qa.dialogue); audio.narration_gain_db \"auto\" (the default) matches the narration to it."}
  },
  "plates": [
   {"id": "V1", "start": 3.533, "end": 18.150, "rect": [585, 952, 1331, 1042], "color": "#000000", "radius": 25, "feather": 6,
@@ -92,7 +92,7 @@
    "text": {"runs": [["田中さん機能追加だ！おら！", "#FDFDFD", null]], "left": 332, "top": 487, "weight": 5, "size": 19},
    "_what": "caption inside the top-left inset"}
  ],
- "audio": {"narration_gain_db": 0.0, "extra_db": 0.0, "fade_at_cut": 0.05,
+ "audio": {"narration_gain_db": "auto", "extra_db": 0.0, "fade_at_cut": 0.05,
   "replacements": [
    {"type": "line", "file": "work/replace/S1_line.wav", "start": 18.30, "xfade": 0.03},
    {"type": "word", "file": "work/replace/S2_word.wav", "start": 48.40, "xfade": 0.02}]},

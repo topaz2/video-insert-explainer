@@ -1,4 +1,4 @@
-"""Score TTS takes of a sentence for reading, pitch accent and flow, to rank candidates before the user listens.
+"""Score TTS takes of a sentence for reading, pitch accent and flow, so pick_takes.py can choose one per sentence.
 
 usage: <asr-venv>/bin/python score.py <out.json> --texts texts.json [--fix fix.json] <wav>...
   texts.json  [{"id": "n1_00", "reading": "<sentence as it should be heard>"}]; a wav belongs to the id its
@@ -13,7 +13,7 @@ Per take (0..1 each; total 0..100 = 40 asr + 40 accent + 20 flow):
           pyopenjtalk (type 0: L H H..., type 1: H L L..., type n: L H..H(n) L...); "phrases" lists each
           phrase's kana, expected highs and semitones, so a single mis-accented word is visible
   flow    penalties for an inner pause > 0.55 s, a rate outside 5.5-10 mora/s, an unheard ending, a stretched mora
-The score only orders candidates; the user's ears pick (listen_page.py).
+pick_takes.py drops takes whose asr shows a misread, then takes the highest total (no listening page).
 """
 
 import argparse

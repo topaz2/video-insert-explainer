@@ -7,7 +7,9 @@ usage: python3 build_audio.py <project.json> <out.wav> [--extra-db X]
 Boundaries are whole video frames (spf = sample_rate / fps samples each), so audio and video cannot drift:
   part A = source frames [0, cut_frame), insert = insert_frames, part C = source frames [cut_frame, base_frames).
 Config "audio":
-  narration_gain_db  gain for the placed narration (set it so the insert matches the source dialogue loudness)
+  narration_gain_db  gain for the placed narration, or "auto" (the default when absent): the integrated loudness of
+                     the source dialogue window (config qa.dialogue [start, dur] on the work copy) minus that of
+                     narration_full.wav, so the insert matches the dialogue before the cut; the value is printed
   extra_db           added to narration AND sound effects, keeping their gap (CLI --extra-db overrides)
   replacements       [{"type": "word", "file", "start"|"end", "xfade": 0.02}  -> mute the source under the clip
                       {"type": "line", "file", "start", "xfade": 0.03}]      -> clip already contains the source
@@ -23,6 +25,7 @@ import numpy as np
 import soundfile as sf
 
 from common import Project, ff
+from loudness import measure
 
 
 def load(path, sr):
@@ -47,6 +50,21 @@ def add(dst, clip, start, gain_db=0.0):
     end = min(len(dst), start + len(clip))
     if end > start:
         dst[start:end] += clip[: end - start] * 10 ** (gain_db / 20)
+
+
+def narration_gain(pj, cfg):
+    gain = cfg.get("narration_gain_db", "auto")
+    if gain != "auto":
+        return float(gain)
+    window = pj.get("qa.dialogue")
+    if not window:
+        raise SystemExit('audio.narration_gain_db "auto" needs qa.dialogue [start, dur] (source dialogue near the cut)')
+    dialogue = measure(pj.base, window[0], window[1])["I"]
+    narration = measure(pj.p(pj.get("narration.full")))["I"]
+    gain = round(dialogue - narration, 1)
+    print(f"narration_gain_db auto: dialogue {dialogue} LUFS ({window[0]}+{window[1]} s) - narration {narration} LUFS "
+          f"= {gain:+.1f} dB")
+    return gain
 
 
 def main():
@@ -91,7 +109,7 @@ def main():
     part_a[-fade:] *= ramp(fade, False)
 
     ins = np.zeros((i_len, 2), np.float32)
-    add(ins, load(pj.p(pj.get("narration.full")), sr), 0, cfg.get("narration_gain_db", 0.0) + extra)
+    add(ins, load(pj.p(pj.get("narration.full")), sr), 0, narration_gain(pj, cfg) + extra)
     for fx in pj.events.get("sfx", []):
         clip = load(pj.p(fx["file"]), sr)
         for t in fx["times"]:
